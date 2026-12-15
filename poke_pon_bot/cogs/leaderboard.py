@@ -6,6 +6,7 @@ import logging
 import discord
 from discord import app_commands
 from discord.ext import commands
+from poke_pon_bot.presentation import panel as game_embed
 from poke_pon_bot.services.grading import format_grade_slab_badge
 from poke_pon_bot.services.guild_milestones import GUILD_STAT_CATEGORIES
 from poke_pon_bot.services.leaderboard import (
@@ -107,7 +108,7 @@ def _build_page_embed(
     body = "\n".join(lines) or empty_msg
 
     title = f"Leaderboard — {LEADERBOARD_TITLES.get(category, category)} ({scope_label})"
-    embed = discord.Embed(title=title, description=body)
+    embed = game_embed(title=title, description=body)
 
     invoker_rank: int | None = None
     uid_index = 0
@@ -299,7 +300,7 @@ class LeaderboardCog(commands.Cog):
             else:
                 empty_msg = "_No ranked players yet._"
             title = f"Leaderboard — {LEADERBOARD_TITLES.get(category, category)} ({scope_label})"
-            embed = discord.Embed(title=title, description=empty_msg)
+            embed = game_embed(title=title, description=empty_msg)
             await ctx.send(embed=embed, ephemeral=False)
             return
 

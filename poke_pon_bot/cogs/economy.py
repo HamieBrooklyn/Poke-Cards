@@ -11,6 +11,7 @@ from discord import app_commands
 from discord.ext import commands
 from sqlalchemy.exc import SQLAlchemyError
 
+from poke_pon_bot.presentation import LIME, panel as game_embed, shortcuts
 from poke_pon_bot.chat_commands import pp_chat_aliases
 from poke_pon_bot.services.crystals import CrystalsService, format_crystals
 from poke_pon_bot.services.topgg_vote import (
@@ -107,8 +108,8 @@ class EconomyCog(commands.Cog):
             )
             return
 
-        embed = discord.Embed(
-            title="Daily reward",
+        embed = game_embed(
+            title="Daily reward claimed", color=LIME,
             description=(
                 f"You received **{format_pokedollars(result.amount)}** "
                 f"({CURRENCY_NAME}).\n"
@@ -120,7 +121,8 @@ class EconomyCog(commands.Cog):
                 )
             ),
         )
-        await ctx.send(embed=embed, ephemeral=False)
+        await ctx.send(embed=embed, ephemeral=False, view=shortcuts(
+            self.bot.settings, ("Missions", "/missions/"), ("Browse packs", "/packs/")))
 
     @commands.hybrid_command(
         name="balance",
@@ -152,14 +154,12 @@ class EconomyCog(commands.Cog):
                 ephemeral=False,
             )
             return
-        line = f"**{CURRENCY_NAME}:** {format_pokedollars(bal)} · {format_crystals(crystal_bal)}"
-        if user is None:
-            await ctx.send(line, ephemeral=False)
-        else:
-            await ctx.send(
-                f"{target.mention} · {line}",
-                ephemeral=False,
-            )
+        embed = game_embed(title="Wallet", description=target.mention if user else None)
+        embed.add_field(name=CURRENCY_NAME, value=format_pokedollars(bal))
+        embed.add_field(name="Crystals", value=format_crystals(crystal_bal))
+        embed.set_footer(text="Earn more with /daily, /vote and /missions")
+        await ctx.send(embed=embed, view=shortcuts(
+            self.bot.settings, ("Shop", "/shop/"), ("Auctions", "/auctions/")), ephemeral=False)
 
     @commands.hybrid_command(
         name="vote",

@@ -10,6 +10,7 @@ from discord import app_commands
 from discord.ext import commands
 from sqlalchemy.exc import SQLAlchemyError
 
+from poke_pon_bot.presentation import panel as game_embed
 from poke_pon_bot.models.card import Card
 from poke_pon_bot.models.pending_trade import PendingTrade
 from poke_pon_bot.services.grading import format_grade_slab_badge
@@ -74,7 +75,7 @@ class TradeOfferView(discord.ui.View):
         msg = getattr(self, "message", None)
         if msg is not None:
             try:
-                e = msg.embeds[0] if msg.embeds else discord.Embed(title="Trade timed out")
+                e = msg.embeds[0] if msg.embeds else game_embed(title="Trade timed out")
                 e2 = e.copy()
                 foot = e2.footer.text or ""
                 e2.set_footer(text=f"{foot} · Timed out" if foot else "Timed out")
@@ -112,7 +113,7 @@ class TradeOfferView(discord.ui.View):
         if err:
             await interaction.followup.send(err, ephemeral=True)
             return
-        done = discord.Embed(
+        done = game_embed(
             title="Trade completed",
             description=f"<@{self._initiator_id}> ⇄ <@{self._partner_id}>",
         )
@@ -134,7 +135,7 @@ class TradeOfferView(discord.ui.View):
         if err:
             await interaction.response.send_message(err, ephemeral=True)
             return
-        emb = discord.Embed(title="Trade declined", description=f"<@{self._partner_id}> declined.")
+        emb = game_embed(title="Trade declined", description=f"<@{self._partner_id}> declined.")
         await interaction.response.edit_message(embed=emb, view=None)
 
     @discord.ui.button(label="Cancel offer", style=discord.ButtonStyle.danger, row=0)
@@ -153,7 +154,7 @@ class TradeOfferView(discord.ui.View):
         if err:
             await interaction.response.send_message(err, ephemeral=True)
             return
-        emb = discord.Embed(title="Trade cancelled", description=f"<@{self._initiator_id}> cancelled the offer.")
+        emb = game_embed(title="Trade cancelled", description=f"<@{self._initiator_id}> cancelled the offer.")
         await interaction.response.edit_message(embed=emb, view=None)
 
 
@@ -254,7 +255,7 @@ class TradeCog(commands.Cog):
                 init_give = await _side_summary(session, give_inst, gm)
                 partner_give = await _side_summary(session, recv_inst, rm)
 
-                emb = discord.Embed(
+                emb = game_embed(
                     title="Trade offer",
                     description=(
                         f"{ctx.author.mention} ⇄ {partner.mention}\n\n"

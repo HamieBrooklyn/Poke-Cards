@@ -12,6 +12,9 @@ from sqlalchemy.exc import SQLAlchemyError
 from poke_pon_bot.models.card import Card
 from poke_pon_bot.models.inventory import UserCardInstance
 from poke_pon_bot.models.rarity import RarityClass
+from poke_pon_bot.services.collector import collector_summary
+from poke_pon_bot.services.collection_visibility import user_instance_not_in_active_auction
+from poke_pon_bot.services.wishlist import add_wishlist, is_card_wishlisted, remove_wishlist
 from poke_pon_bot.services.card_images import card_image_urls
 from poke_pon_bot.services.catalog_search import browse_catalog, catalog_facets
 from poke_pon_bot.services.excluded_sets import excluded_set_clause
@@ -21,7 +24,7 @@ from poke_pon_bot.web.sessions import read_session
 _LOG = logging.getLogger(__name__)
 
 _DEFAULT_PAGE_SIZE = 60
-_MAX_PAGE_SIZE = 120
+_MAX_PAGE_SIZE = 100
 
 
 def _optional_session(request: web.Request, settings: Any) -> int | None:
@@ -126,6 +129,7 @@ async def _owned_counts(
             select(UserCardInstance.card_id, func.count())
             .where(
                 UserCardInstance.discord_user_id == discord_user_id,
+                user_instance_not_in_active_auction(),
                 UserCardInstance.card_id.in_(card_ids),
             )
             .group_by(UserCardInstance.card_id)
@@ -148,6 +152,7 @@ async def _owned_copies_for_card(
             select(UserCardInstance)
             .where(
                 UserCardInstance.discord_user_id == discord_user_id,
+                user_instance_not_in_active_auction(),
                 UserCardInstance.card_id == card_id,
             )
             .order_by(UserCardInstance.obtained_at.desc())
@@ -187,6 +192,14 @@ def register_catalog_public_api(app: web.Application, *, bot: Any) -> None:
             return web.json_response({"error": "database_error"}, status=500)
         return web.json_response(data)
 
+    async def handle_summary(request: web.Request) -> web.StreamResponse:
+        user_id = _optional_session(request, settings)
+        if user_id is None:
+            return web.json_response({"error": "unauthenticated"}, status=401)
+        async with session_factory() as db:
+            data = await collector_summary(db, user_id)
+        return web.json_response(data, headers={"Cache-Control": "private, no-store"})
+
     async def handle_list(request: web.Request) -> web.StreamResponse:
         q = (request.rel_url.query.get("q") or "").strip() or None
         set_code = (request.rel_url.query.get("set_code") or "").strip() or None
@@ -205,11 +218,19 @@ def register_catalog_public_api(app: web.Application, *, bot: Any) -> None:
             page_size = _DEFAULT_PAGE_SIZE
 
         user_id = _optional_session(request, settings)
+        ownership = request.query.get("ownership", "all")
+        if ownership not in {"all", "missing", "owned", "duplicates", "wishlist"}:
+            return web.json_response({"error": "invalid_ownership"}, status=400)
+        if ownership != "all" and user_id is None:
+            return web.json_response({"error": "unauthenticated"}, status=401)
         try:
             async with session_factory() as db:
                 rows, total = await browse_catalog(
                     db,
                     q=q,
+                    owner_id=user_id,
+                    ownership=ownership,
+                    exact_set=request.query.get("exact_set") == "1",
                     set_code=set_code,
                     supertype=supertype,
                     rarity_tier=rarity_tier,
@@ -269,6 +290,7 @@ def register_catalog_public_api(app: web.Application, *, bot: Any) -> None:
                 if row is None:
                     return web.json_response({"error": "not_found"}, status=404)
                 card, rarity = row
+                wished = await is_card_wishlisted(db, user_id, card_id) if user_id else None
                 owned: list[dict[str, Any]] = []
                 if user_id is not None:
                     owned = await _owned_copies_for_card(
@@ -278,15 +300,43 @@ def register_catalog_public_api(app: web.Application, *, bot: Any) -> None:
             _LOG.exception("catalog_api card detail card_id=%s", card_id)
             return web.json_response({"error": "database_error"}, status=500)
 
-        return web.json_response(
-            _serialize_catalog_detail(
-                card,
-                rarity,
-                owned_copies=owned,
-                web_public_url=getattr(settings, "web_public_url", None),
-            )
+        payload = _serialize_catalog_detail(
+            card, rarity, owned_copies=owned, web_public_url=getattr(settings, "web_public_url", None)
         )
+        payload["wishlisted"] = wished
+        return web.json_response(payload, headers={"Cache-Control": "private, no-store"})
 
+    async def put_wish(request: web.Request) -> web.StreamResponse:
+        user_id = _optional_session(request, settings)
+        if user_id is None:
+            return web.json_response({"error": "unauthenticated"}, status=401)
+        if request.headers.get("Origin") not in settings.web_allowed_origins:
+            return web.json_response({"error": "invalid_origin"}, status=403)
+        if request.content_type != "application/json":
+            return web.json_response({"error": "json_required"}, status=415)
+        try:
+            body = await request.json()
+            card_id = int(request.match_info["card_id"])
+            wanted = body["wishlisted"]
+            if not isinstance(wanted, bool) or not 0 < card_id < 2**63:
+                raise ValueError
+        except (ValueError, KeyError, TypeError):
+            return web.json_response({"error": "invalid_wish"}, status=400)
+        async with session_factory() as db:
+            if not await db.scalar(select(Card.id).where(Card.id == card_id, excluded_set_clause(Card.set_code))):
+                return web.json_response({"error": "not_found"}, status=404)
+            if wanted:
+                if not await is_card_wishlisted(db, user_id, card_id):
+                    if not await add_wishlist(db, discord_user_id=user_id, card_id=card_id):
+                        return web.json_response({"error": "wishlist_full"}, status=409)
+            else:
+                await remove_wishlist(db, discord_user_id=user_id, card_id=card_id)
+            await db.commit()
+        return web.json_response({"wishlisted": wanted})
+
+    app.router.add_put("/api/me/wishlist/{card_id}", put_wish)
+
+    app.router.add_get("/api/me/collector", handle_summary)
     app.router.add_get("/api/catalog/facets", handle_facets)
     app.router.add_get("/api/catalog", handle_list)
     app.router.add_get(r"/api/catalog/cards/{card_id}", handle_card_detail)

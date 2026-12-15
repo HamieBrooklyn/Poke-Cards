@@ -16,6 +16,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from poke_pon_bot.presentation import panel as game_embed
 from poke_pon_bot.cogs.catalog import CatalogBrowseView, _catalog_view_embed, _search_kwargs
 from poke_pon_bot.ui.wishlist_toggle import WishlistToggleButton
 from poke_pon_bot.models.card import Card
@@ -182,7 +183,7 @@ def _pack_cards_listing(
         rarity_part = f" · *{rarity}*" if rarity else ""
         chase_mark = " 🎯" if i in chase else ""
         lines.append(
-            f"• **#{i + 1}**{chase_mark} {c.name} — **{set_label}** · #{num}{rarity_part}"
+            f"`{i + 1}`{chase_mark} **{c.name}** · {set_label} #{num}{rarity_part}"
         )
     if chase:
         lines.append("_🎯 = rolled from the active **set chase** boost (counts toward the bar)._")
@@ -278,17 +279,10 @@ def _fmt_cd_sentence(seconds: float) -> str:
 
 def _drop_cooldown_message(retry_after: float, *, per_seconds: float) -> str:
     sec = max(1, int(round(retry_after)))
-    mins, s = divmod(sec, 60)
-    if mins and s:
-        left = f"{mins}m {s}s"
-    elif mins:
-        left = f"{mins} min"
-    else:
-        left = f"{s}s"
-    window = _fmt_cd_sentence(per_seconds)
+    ready = int(time.time()) + sec
     return (
-        f"Pack drops are on a {window} cooldown for your account. "
-        f"You can open another pack in **{left}**."
+        f"Next drop <t:{ready}:R> · <t:{ready}:T> local time. "
+        f"Your cooldown is {_fmt_cd_sentence(per_seconds)}. Check `/missions` while you wait."
     )
 
 
@@ -513,7 +507,7 @@ def _collection_view_embed(
     printed_rarity: str | None = None,
 ) -> discord.Embed:
     """Rich embed for one owned card (catalog + when you saved it)."""
-    e = discord.Embed(title=card.name)
+    e = game_embed(title=card.name)
     header_bits: list[str] = []
     if (
         collection_owner_id is not None
@@ -638,7 +632,7 @@ def _evolution_confirm_embed(
     cost: int,
 ) -> discord.Embed:
     """Thumbnail = your current printing; large image = evolution target; cost in description."""
-    e = discord.Embed(
+    e = game_embed(
         title="Confirm evolution",
         description=(
             f"**{card.name}** → **{target.name}**\n\n"
@@ -752,7 +746,7 @@ class EvolutionConfirmView(discord.ui.View):
         if interaction.user.id != self._owner_id:
             await interaction.response.send_message("This isn’t your evolution prompt.", ephemeral=True)
             return
-        emb = discord.Embed(
+        emb = game_embed(
             title="Evolution cancelled",
             description=(
                 f"You chose **Cancel** — **{self._before_name}** was not evolved "
@@ -924,7 +918,7 @@ class EvolutionBranchView(discord.ui.View):
         if interaction.user.id != self._owner_id:
             await interaction.response.send_message("This isn’t your evolution prompt.", ephemeral=True)
             return
-        emb = discord.Embed(
+        emb = game_embed(
             title="Evolution cancelled",
             description=f"You cancelled evolving **{self._card.name}**.",
         )
@@ -1630,7 +1624,7 @@ class PackPickView(discord.ui.View):
             )
         else:
             base = (
-                f"{self._opener_mention} dropped cards, it's up for grabs!\n"
+                f"{self._opener_mention} started a **card drop**. Tap **Take** to claim a card.\n"
                 f"{expiry}\n"
                 f"{grab_rule}"
             )
@@ -1645,7 +1639,7 @@ class PackPickView(discord.ui.View):
             if self._mission_block:
                 parts.append(self._mission_block.strip())
             return "\n\n".join(parts)
-        parts = [base, _pack_cards_listing(self._cards)]
+        parts = [base, _pack_cards_listing(self._cards, chase_slot_indices=frozenset(self._chase_slots))]
         if self._mission_block:
             parts.append(self._mission_block.strip())
         return self._compose_with_claims(parts)
@@ -3107,7 +3101,7 @@ class GachaCog(commands.Cog):
                         target_card_id=target.id,
                     )
                 else:
-                    preview = discord.Embed(
+                    preview = game_embed(
                         title="Choose evolution",
                         description=(
                             f"**{card.name}** has **{len(targets)}** possible evolutions in this set.\n"

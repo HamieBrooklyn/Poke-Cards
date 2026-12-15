@@ -430,7 +430,7 @@ def register_collection_api(app: web.Application, *, bot: Any, settings: Any) ->
                         dex0.in_(dup_dex),
                     )
                 if q:
-                    search_clause = collection_text_search_clause(q)
+                    search_clause = or_(collection_text_search_clause(q), func.lower(UserCardInstance.public_id) == q)
                     if search_clause is not None:
                         count_stmt = count_stmt.where(search_clause)
                 if supertype_filter:
@@ -479,7 +479,7 @@ def register_collection_api(app: web.Application, *, bot: Any, settings: Any) ->
                         dex0.in_(dup_dex),
                     )
                 if q:
-                    search_clause = collection_text_search_clause(q)
+                    search_clause = or_(collection_text_search_clause(q), func.lower(UserCardInstance.public_id) == q)
                     if search_clause is not None:
                         base = base.where(search_clause)
                 if supertype_filter:

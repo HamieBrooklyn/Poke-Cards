@@ -81,7 +81,9 @@ def _cors_middleware(allowed_origins: tuple[str, ...]):
         else:
             resp = await handler(request)
 
-        if is_allowed:
+        if not resp.prepared and request.path.startswith(("/api/me", "/api/catalog")):
+            resp.headers["Cache-Control"] = "private, no-store"
+        if is_allowed and not resp.prepared:
             resp.headers["Access-Control-Allow-Origin"] = origin
             resp.headers["Vary"] = "Origin"
             resp.headers["Access-Control-Allow-Credentials"] = "true"

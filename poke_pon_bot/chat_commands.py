@@ -20,6 +20,8 @@ PP_PREFIX = "pp"
 # After ``pp``, map one token → command name (no spaces).
 PP_BARE_SHORTCUTS: dict[str, str] = {
     "bal": "balance",
+    "wl": "wishlist",
+    "wlr": "wishlistremove",
     "day": "daily",
     "dboost": "drop_boost",
     "db": "drop_boost",
