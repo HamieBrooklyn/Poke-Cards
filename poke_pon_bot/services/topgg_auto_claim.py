@@ -180,7 +180,7 @@ async def notify_vote_reward_dm(
         f"Balance: {format_pokedollars(notice.new_balance)}."
     )
 
-    send_dm = True
+    send_dm = False
     factory = getattr(bot, "async_session_factory", None)
     settings = getattr(bot, "settings", None)
     web_notify = bool(getattr(settings, "web_notifications_enabled", False))
@@ -196,7 +196,7 @@ async def notify_vote_reward_dm(
                     href=notice.vote_url,
                 )
                 prefs = await get_or_create_web_preferences(session, int(user.id))
-                send_dm = bool(getattr(prefs, "notify_vote", True))
+                send_dm = bool(getattr(prefs, "notify_vote", False))
                 await session.commit()
         except SQLAlchemyError:
             _LOG.exception("vote reward inbox user=%s", user.id)
@@ -204,7 +204,7 @@ async def notify_vote_reward_dm(
         try:
             async with factory() as session:
                 prefs = await get_or_create_web_preferences(session, int(user.id))
-                send_dm = bool(getattr(prefs, "notify_vote", True))
+                send_dm = bool(getattr(prefs, "notify_vote", False))
         except SQLAlchemyError:
             pass
 

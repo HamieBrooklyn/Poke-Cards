@@ -42,6 +42,14 @@ def _utc_today_key() -> str:
     return datetime.now(UTC).date().isoformat()
 
 
+def _as_utc(dt: datetime | None) -> datetime | None:
+    if dt is None:
+        return None
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=UTC)
+    return dt.astimezone(UTC)
+
+
 async def clear_drop_reminder_after_drop(
     session: AsyncSession,
     discord_user_id: int,
@@ -96,7 +104,7 @@ async def process_engagement_reminders(
                 session.add(prefs)
 
             notify_daily = bool(getattr(prefs, "notify_daily", False))
-            notify_vote = bool(getattr(prefs, "notify_vote", True))
+            notify_vote = bool(getattr(prefs, "notify_vote", False))
             notify_drop = bool(getattr(prefs, "notify_drop", False))
 
             if notify_daily:
@@ -133,7 +141,7 @@ async def process_engagement_reminders(
                 )
                 ready_at = last_drop + timedelta(seconds=cooldown)
                 if now >= ready_at:
-                    sent_at = prefs.drop_reminder_sent_at
+                    sent_at = _as_utc(prefs.drop_reminder_sent_at)
                     if sent_at is None or sent_at < ready_at:
                         prefs.drop_reminder_sent_at = now
                         pending.append(
@@ -152,7 +160,7 @@ async def process_engagement_reminders(
                         )
 
             if notify_vote:
-                last_sent = prefs.vote_reminder_sent_at
+                last_sent = _as_utc(prefs.vote_reminder_sent_at)
                 if last_sent is None or last_sent < vote_cutoff:
                     prefs.vote_reminder_sent_at = now
                     vote_href = topgg_vote_url or None

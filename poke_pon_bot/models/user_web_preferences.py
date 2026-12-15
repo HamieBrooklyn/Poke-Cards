@@ -37,7 +37,7 @@ class UserWebPreferences(Base):
         Boolean, nullable=False, default=False, server_default="0"
     )
     notify_vote: Mapped[bool] = mapped_column(
-        Boolean, nullable=False, default=True, server_default="1"
+        Boolean, nullable=False, default=False, server_default="0"
     )
     notify_drop: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False, server_default="0"

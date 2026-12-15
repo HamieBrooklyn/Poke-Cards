@@ -17,7 +17,7 @@ DEFAULTS: dict[str, bool] = {
     "notify_wishlist_market": True,
     "notify_browser": False,
     "notify_daily": False,
-    "notify_vote": True,
+    "notify_vote": False,
     "notify_drop": False,
 }
 
@@ -38,7 +38,7 @@ def serialize_web_preferences(row: UserWebPreferences | None) -> dict:
         "notify_wishlist_market": bool(getattr(row, "notify_wishlist_market", True)),
         "notify_browser": bool(getattr(row, "notify_browser", False)),
         "notify_daily": bool(getattr(row, "notify_daily", False)),
-        "notify_vote": bool(getattr(row, "notify_vote", True)),
+        "notify_vote": bool(getattr(row, "notify_vote", False)),
         "notify_drop": bool(getattr(row, "notify_drop", False)),
         "wishlist_alert_max_pokedollars": getattr(row, "wishlist_alert_max_pokedollars", None),
         "wishlist_alert_max_crystals": getattr(row, "wishlist_alert_max_crystals", None),
