@@ -10,6 +10,7 @@ from dataclasses import dataclass
 import discord
 from discord import app_commands
 from discord.ext import commands
+from poke_pon_bot.presentation import panel as game_embed
 from poke_pon_bot.services.drops import DropService
 from poke_pon_bot.services.missions import MissionService
 from poke_pon_bot.services.mission_notifications import schedule_mission_completion_dms
@@ -138,7 +139,7 @@ def _invite_embed(lobby: DuelLobby, opponent: discord.Member) -> discord.Embed:
         if lobby.bet <= 0
         else f"Stake: **{format_pokedollars(lobby.bet)}** each (**{format_pokedollars(lobby.bet * 2)}** pot)."
     )
-    return discord.Embed(
+    return game_embed(
         title="Duel challenge",
         description=(
             f"{stake}\n\n"
@@ -157,7 +158,7 @@ def _ready_embed(lobby: DuelLobby) -> discord.Embed:
     )
     cr = "✅" if lobby.challenger_ready else "⏳"
     or_ = "✅" if lobby.opponent_ready else "⏳"
-    return discord.Embed(
+    return game_embed(
         title="Duel — lock in",
         description=(
             f"{stake}\n\n"
@@ -240,7 +241,7 @@ def _combat_embeds(combat: DuelRuntime) -> list[discord.Embed] | None:
     desc = f"**Turn:** <@{turn_uid}>"
     if last_move:
         desc += f"\n\n{last_move}"
-    main = discord.Embed(title="Duel — battle", description=_truncate(desc, 4096))
+    main = game_embed(title="Duel — battle", description=_truncate(desc, 4096))
     main.add_field(
         name=f"⚔️ {ca.name}",
         value=f"{_hp_bar(ca.current_hp, ca.max_hp)}\nbench ×{len(combat.challenger_lineup) - 1}",
@@ -264,7 +265,7 @@ def _victory_embed(combat: DuelRuntime, winner_id: int) -> discord.Embed:
     desc = f"<@{winner_id}> **wins**!{pot}"
     if last_move:
         desc += f"\n\n{last_move}"
-    return discord.Embed(title="Duel over", description=_truncate(desc, 4096))
+    return game_embed(title="Duel over", description=_truncate(desc, 4096))
 
 
 def _difficulty_reward_range(*, rarity_class_id: int, hp: int) -> tuple[int, int]:
@@ -305,7 +306,7 @@ def _pve_embeds(combat: DuelRuntime, *, wild_name: str, wild_image: str | None, 
     desc = f"**Turn:** {turn_label}"
     if last_move:
         desc += f"\n\n{last_move}"
-    main = discord.Embed(
+    main = game_embed(
         title="Poke-duel — battle",
         description=_truncate(desc, 4096),
     )
@@ -630,7 +631,7 @@ class DeckEditView(discord.ui.View):
             "_Requires the bot to see your message (Message Content Intent in servers)._"
             + _deck_web_footer()
         )
-        return discord.Embed(title="Edit combat deck", description=_truncate(desc, 4096))
+        return game_embed(title="Edit combat deck", description=_truncate(desc, 4096))
 
     async def rebuild_items(self, session: AsyncSession) -> None:
         self.clear_items()
@@ -706,7 +707,7 @@ class DeckEditView(discord.ui.View):
                 if compact_n
                 else "**No deck saved.** Use **`/deck edit`** to build one."
             )
-            emb = discord.Embed(title="Deck editor closed", description=foot)
+            emb = game_embed(title="Deck editor closed", description=foot)
             await interaction.response.edit_message(embed=emb, view=None)
             self.stop()
 
@@ -756,7 +757,7 @@ class DeckEditView(discord.ui.View):
         self.cog._stop_deck_edit_listener(self.owner_id)
         if self.panel_message:
             try:
-                emb = discord.Embed(
+                emb = game_embed(
                     title="Deck editor — timed out",
                     description="Run **`/deck edit`** again to continue.",
                 )
@@ -1093,7 +1094,7 @@ class DuelCog(commands.Cog):
                     if crystal_bonus > 0:
                         bonus_line = f"\n**Bonus:** {format_crystals(crystal_bonus)} for beating a rare/strong wild!"
 
-                    embed = discord.Embed(
+                    embed = game_embed(
                         title="Poke-duel — Victory",
                         description=(
                             f"You defeated **{wild_name}** and earned **{format_pokedollars(reward)}**!{bonus_line}\n"
@@ -1112,7 +1113,7 @@ class DuelCog(commands.Cog):
                     else:
                         new_bal = bal
                     await session.commit()
-                    embed = discord.Embed(
+                    embed = game_embed(
                         title="Poke-duel — Defeat",
                         description=(
                             f"You lost to **{wild_name}** and dropped **{format_pokedollars(debit)}**.\n"
@@ -1121,7 +1122,7 @@ class DuelCog(commands.Cog):
                     )
         except SQLAlchemyError:
             _LOG.exception("pve payout failed")
-            embed = discord.Embed(
+            embed = game_embed(
                 title="Poke-duel — Finished",
                 description="Battle ended, but saving the payout failed. Try again later.",
             )
@@ -1468,7 +1469,7 @@ class DuelCog(commands.Cog):
             await ctx.send("Could not load deck.", ephemeral=ephe)
             return
         await ctx.send(
-            embed=discord.Embed(title="Your combat deck", description="\n".join(lines)),
+            embed=game_embed(title="Your combat deck", description="\n".join(lines)),
             ephemeral=ephe,
         )
 

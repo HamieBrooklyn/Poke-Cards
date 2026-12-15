@@ -7,11 +7,12 @@ import logging
 import discord
 from discord import app_commands
 from discord.ext import commands
-from sqlalchemy import delete, select
+from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 
+from poke_pon_bot.presentation import panel as game_embed
 from poke_pon_bot.models.card import Card
-from poke_pon_bot.models.wishlist import UserWishlist
+from poke_pon_bot.models.card_wishlist import UserCardWishlist
 from poke_pon_bot.services.wishlist import (
     WISHLIST_CAP,
     remove_wishlist,
@@ -24,14 +25,14 @@ _PAGE_SIZE = 10
 
 
 def _build_page_embed(
-    entries: list[tuple[UserWishlist, Card]],
+    entries: list[tuple[UserCardWishlist, Card]],
     *,
     page: int,
     total: int,
     user_mention: str,
 ) -> discord.Embed:
     total_pages = max(1, (total + _PAGE_SIZE - 1) // _PAGE_SIZE)
-    e = discord.Embed(
+    e = game_embed(
         title="⭐ Wishlist",
         description=f"{user_mention}'s wishlisted cards — **{total}** / **{WISHLIST_CAP}** slots used",
     )
@@ -45,7 +46,7 @@ def _build_page_embed(
         rarity = card.tcg_rarity or "—"
         lines.append(f"**{i}.** {card.name} · {card.set_name} · {rarity}")
 
-    e.add_field(name="\u200b", value="\n".join(lines), inline=False)
+    e.description += "\n\n" + "\n".join(lines)[:3800]
     e.set_footer(text=f"Page {page + 1} / {total_pages}")
     return e
 
@@ -140,17 +141,15 @@ class WishlistCog(commands.Cog):
     @commands.hybrid_command(
         name="wishlist",
         aliases=["pcwishlist", "wl"],
-        description="View your wishlisted cards — chat: pcwishlist / wl",
+        description="View your wishlisted cards — chat: ppwl",
     )
-    @app_commands.describe(member="Whose wishlist to view — omit for yours")
     async def wishlist_cmd(
         self,
         ctx: commands.Context,
-        member: discord.Member | None = None,
     ) -> None:
         if ctx.interaction:
-            await ctx.defer(ephemeral=False)
-        target = member or ctx.author
+            await ctx.defer(ephemeral=bool(ctx.interaction))
+        target = ctx.author
         user_id = target.id
         user_mention = target.mention
 
@@ -161,7 +160,7 @@ class WishlistCog(commands.Cog):
                 )
         except SQLAlchemyError:
             _LOG.exception("wishlist cmd user=%s", user_id)
-            await ctx.send("Could not load wishlist. Try again.", ephemeral=False)
+            await ctx.send("Could not load wishlist. Try again.", ephemeral=bool(ctx.interaction))
             return
 
         embed = _build_page_embed(entries, page=0, total=total, user_mention=user_mention)
@@ -171,12 +170,12 @@ class WishlistCog(commands.Cog):
             user_mention=user_mention,
             total=total,
         )
-        await ctx.send(embed=embed, view=view, ephemeral=False)
+        view.message = await ctx.send(embed=embed, view=view, ephemeral=bool(ctx.interaction))
 
     @commands.hybrid_command(
         name="wishlistremove",
         aliases=["pcwishlistremove", "wlr"],
-        description="Remove a card from your wishlist by name — chat: wlr",
+        description="Remove a card from your wishlist by name — chat: ppwlr",
     )
     @app_commands.describe(name="Card name (or part of it) to remove from your wishlist")
     async def wishlist_remove_cmd(
@@ -191,11 +190,13 @@ class WishlistCog(commands.Cog):
         try:
             async with self.bot.async_session_factory() as session:
                 stmt = (
-                    select(UserWishlist, Card)
-                    .join(Card, UserWishlist.card_id == Card.id)
-                    .where(UserWishlist.discord_user_id == user_id)
-                    .where(Card.name.ilike(f"%{name}%"))
-                    .order_by(UserWishlist.created_at.desc())
+                    select(UserCardWishlist, Card)
+                    .join(Card, UserCardWishlist.card_id == Card.id)
+                    .where(UserCardWishlist.discord_user_id == user_id)
+                    .where(Card.tcg_card_id == name if await session.scalar(
+                        select(Card.id).where(Card.tcg_card_id == name)
+                    ) else Card.name.icontains(name, autoescape=True))
+                    .order_by(UserCardWishlist.created_at.desc())
                     .limit(5)
                 )
                 rows = (await session.execute(stmt)).all()
@@ -210,6 +211,7 @@ class WishlistCog(commands.Cog):
                 if len(rows) == 1:
                     wl, card = rows[0]
                     await remove_wishlist(session, discord_user_id=user_id, card_id=card.id)
+                    await session.commit()
                     await ctx.send(
                         f"Removed **{card.name}** ({card.set_name}) from your wishlist.",
                         ephemeral=True,

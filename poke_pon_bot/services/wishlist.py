@@ -56,12 +56,12 @@ async def user_wishlist_entries(
     *,
     limit: int = 10,
     offset: int = 0,
-) -> tuple[list[tuple[UserWishlist, Card]], int]:
+) -> tuple[list[tuple[UserCardWishlist, Card]], int]:
     """Paginated wishlist rows for the ``/wishlist`` cog."""
     total = int(
         await session.scalar(
-            select(func.count(UserWishlist.id)).where(
-                UserWishlist.discord_user_id == discord_user_id
+            select(func.count(UserCardWishlist.id)).where(
+                UserCardWishlist.discord_user_id == discord_user_id
             )
         )
         or 0
@@ -70,10 +70,10 @@ async def user_wishlist_entries(
         return [], 0
     rows = (
         await session.execute(
-            select(UserWishlist, Card)
-            .join(Card, UserWishlist.card_id == Card.id)
-            .where(UserWishlist.discord_user_id == discord_user_id)
-            .order_by(UserWishlist.created_at.desc(), UserWishlist.id.desc())
+            select(UserCardWishlist, Card)
+            .join(Card, UserCardWishlist.card_id == Card.id)
+            .where(UserCardWishlist.discord_user_id == discord_user_id)
+            .order_by(UserCardWishlist.created_at.desc(), UserCardWishlist.id.desc())
             .offset(max(0, int(offset)))
             .limit(max(1, int(limit)))
         )

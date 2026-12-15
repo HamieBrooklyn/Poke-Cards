@@ -10,6 +10,7 @@ from discord.ext import commands, tasks
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 
+from poke_pon_bot.presentation import panel as game_embed
 from poke_pon_bot.chat_commands import pp_alias, pp_chat_aliases
 from poke_pon_bot.models.card import Card
 from poke_pon_bot.models.inventory import UserCardInstance
@@ -322,7 +323,7 @@ class MarketColvView(discord.ui.View):
             row = await _load_owned_instance(session, iid, self._owner_id)
         if row is None:
             await interaction.edit_original_response(
-                embed=discord.Embed(title="Card gone from collection"),
+                embed=game_embed(title="Card gone from collection"),
                 view=self,
                 attachments=[],
             )
@@ -395,7 +396,7 @@ class MarketCog(commands.Cog):
         async with self.bot.async_session_factory() as session:
             row = await _load_owned_instance(session, instance_id, owner_id)
             if row is None:
-                return discord.Embed(title="Missing card"), [], False
+                return game_embed(title="Missing card"), [], False
             inst, card = row
             quote = await load_quote(session, card, api_key=_api_key(self.bot), allow_stale=True)
             inv = await get_open_position(session, discord_user_id=owner_id, card_id=int(card.id))

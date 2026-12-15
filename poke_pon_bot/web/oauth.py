@@ -53,7 +53,7 @@ def _normalize_return_to(
     fallback: str | None,
     allowed_origins: tuple[str, ...],
 ) -> str:
-    """Only accept return_to values that begin with an allowed origin.
+    """Accept only complete origins configured for this frontend.
 
     Prevents the OAuth flow from being abused as an open redirect — a malicious
     link could otherwise bounce users to an attacker-controlled site after they
@@ -62,9 +62,14 @@ def _normalize_return_to(
     value = (candidate or "").strip()
     fb = (fallback or "").strip()
     if value:
-        for origin in allowed_origins:
-            if value.startswith(origin):
-                return value
+        try:
+            target = urlsplit(value)
+        except ValueError:
+            return fb or "/"
+        origin = f"{target.scheme}://{target.netloc}"
+        if (target.scheme in {"http", "https"} and not target.username and "\\" not in value
+                and origin in {item.rstrip("/") for item in allowed_origins}):
+            return value
     return fb or (allowed_origins[0] if allowed_origins else "/")
 
 

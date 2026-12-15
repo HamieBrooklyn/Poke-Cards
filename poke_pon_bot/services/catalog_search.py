@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
-from sqlalchemy import Select, func, select
+from sqlalchemy import Integer, Select, cast, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from poke_pon_bot.models.card import Card
+from poke_pon_bot.models.inventory import UserCardInstance
+from poke_pon_bot.models.card_wishlist import UserCardWishlist
+from poke_pon_bot.services.collection_visibility import user_instance_not_in_active_auction
 from poke_pon_bot.models.rarity import RarityClass
 from poke_pon_bot.services.collection_search import _apply_filters
 from poke_pon_bot.services.excluded_sets import excluded_set_clause
@@ -192,6 +195,10 @@ def _catalog_browse_order(sort: str):
     if key in ("rarity", "rarity_desc"):
         col = RarityClass.sort_order
         return col.desc() if key == "rarity_desc" else col.asc()
+    if key == "set":
+        return Card.set_name.asc()
+    if key == "number":
+        return cast(Card.collector_number, Integer).asc()
     if key == "name_desc":
         return Card.name.desc()
     return Card.name.asc()
@@ -201,6 +208,9 @@ async def browse_catalog(
     session: AsyncSession,
     *,
     q: str | None = None,
+    owner_id: int | None = None,
+    ownership: str = "all",
+    exact_set: bool = False,
     set_code: str | None = None,
     supertype: str | None = None,
     rarity_tier: str | None = None,
@@ -215,12 +225,25 @@ async def browse_catalog(
         name_contains=q,
         rarity_contains=None,
         pokedex=pokedex,
-        set_code=set_code,
+        set_code=None if exact_set else set_code,
         set_name=None,
         supertype=supertype,
         rarity_tier=rarity_tier,
         card_ids=card_ids,
     )
+    if exact_set and set_code:
+        base = base.where(Card.set_code == set_code)
+    if ownership != "all":
+        if owner_id is None or ownership not in {"owned", "missing", "duplicates", "wishlist"}:
+            raise ValueError("Invalid ownership filter")
+        ids = select(UserCardInstance.card_id).where(
+            UserCardInstance.discord_user_id == owner_id, user_instance_not_in_active_auction()
+        )
+        if ownership == "wishlist":
+            ids = select(UserCardWishlist.card_id).where(UserCardWishlist.discord_user_id == owner_id)
+        if ownership == "duplicates":
+            ids = ids.group_by(UserCardInstance.card_id).having(func.count() > 1)
+        base = base.where(Card.id.not_in(ids) if ownership == "missing" else Card.id.in_(ids))
     subq = base.subquery()
     total = int(await session.scalar(select(func.count()).select_from(subq)) or 0)
     if total == 0:
@@ -231,7 +254,7 @@ async def browse_catalog(
     offset = (page - 1) * page_size
 
     ordered = base
-    if (sort or "").strip().lower().startswith("rarity"):
+    if (sort or "").strip().lower().startswith("rarity") and not (rarity_tier or "").strip():
         ordered = ordered.join(
             RarityClass, Card.rarity_class_id == RarityClass.id, isouter=True
         )

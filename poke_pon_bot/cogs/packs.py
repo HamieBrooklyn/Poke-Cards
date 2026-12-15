@@ -23,6 +23,7 @@ from PIL import Image, ImageDraw, ImageFont
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 
+from poke_pon_bot.presentation import panel as game_embed
 from poke_pon_bot.chat_commands import pp_chat_aliases
 from poke_pon_bot.cogs.gacha import (
     _CardIdReplyBinding,
@@ -92,7 +93,7 @@ def _pack_summary(pack: UserPackInstance, series: CardSeries) -> str:
 
 def _pack_view_embed(pack: UserPackInstance, series: CardSeries) -> discord.Embed:
     """Single-pack info card; the actual art is attached separately as ``pack.png``."""
-    e = discord.Embed(title=f"{series.display_name} pack")
+    e = game_embed(title=f"{series.display_name} pack")
     desc = []
     if series.description:
         desc.append(series.description)
@@ -568,7 +569,7 @@ class PackCatalogFlipView(discord.ui.View):
 
     def _build_embed(self, *, start_rank: int) -> discord.Embed:
         page_series = self._pages[self._index]
-        embed = discord.Embed(title="Pack catalog")
+        embed = game_embed(title="Pack catalog")
 
         header_bits = [f"sorted by **{self._sort_label}**{self._scope_label}"]
         header_bits.append(f"**{self.total_series}** series")
@@ -1052,7 +1053,7 @@ class PacksCog(commands.Cog):
         self.bot = bot
 
     def _series_embed(self, series: CardSeries) -> discord.Embed:
-        embed = discord.Embed(title=f"{series.display_name} pack")
+        embed = game_embed(title=f"{series.display_name} pack")
         desc = []
         if series.description:
             desc.append(series.description)
@@ -1326,7 +1327,7 @@ class PacksCog(commands.Cog):
     )
     async def pack_drop_cmd(self, ctx: commands.Context) -> None:
         ephe = _hybrid_ephemeral(ctx)
-        embed = discord.Embed(title="Random pack drop")
+        embed = game_embed(title="Random pack drop")
         desc = [
             "Drop a random active-series pack:",
             f"• **{format_pokedollars(DEFAULT_RANDOM_PACK_PRICE)}** Pokedollars, or",

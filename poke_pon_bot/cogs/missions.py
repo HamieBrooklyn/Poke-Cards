@@ -8,6 +8,7 @@ import discord
 from discord.ext import commands
 from sqlalchemy.exc import SQLAlchemyError
 
+from poke_pon_bot.presentation import panel as game_embed
 from poke_pon_bot.chat_commands import pp_chat_aliases
 from poke_pon_bot.services.crystals import CrystalsService, format_crystals
 from poke_pon_bot.services.missions import (
@@ -30,8 +31,8 @@ def _missions_embed(
     daily = [m for m in missions if m.period_type == "daily"]
     weekly = [m for m in missions if m.period_type == "weekly"]
 
-    e = discord.Embed(
-        title="Missions",
+    e = game_embed(
+        title=f"Missions  ·  {sum(bool(getattr(m, 'claimed_at', None)) for m in missions)}/{len(missions)} claimed",
         description=(
             "Earn **Crystals** 💎 from daily and weekly goals. "
             "Card missions count only when you **claim from `/cd` drops** "

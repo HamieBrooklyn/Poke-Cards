@@ -8,6 +8,7 @@ import discord
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from poke_pon_bot.presentation import panel as game_embed
 from poke_pon_bot.models.card import Card
 from poke_pon_bot.services.wishlist import is_wishlisted
 from poke_pon_bot.ui.wishlist_toggle import WishlistToggleButton
@@ -25,7 +26,7 @@ def _catalog_view_embed(
     rank_note: str | None = None,
 ) -> discord.Embed:
     """Single catalog card (not tied to a user's inventory)."""
-    e = discord.Embed(title=card.name)
+    e = game_embed(title=card.name)
     if rank_note:
         e.description = rank_note
     from poke_pon_bot.services.card_images import card_image_urls
